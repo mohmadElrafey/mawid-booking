@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { findResource, findService } from '@/domain/catalog'
+import { bookedResource, serviceName } from '@/domain/catalog'
 import { MINUTE, type Business } from '@/domain/types'
 import { useLanguage } from '@/features/shared/language'
 import type { Receipt } from '@/server/bookings'
@@ -11,8 +11,8 @@ type Props = { business: Business; receipt: Receipt; onAnother: () => void; onSe
 export function BookedPanel({ business, receipt, onAnother, onSeeOwner }: Props) {
   const { lang, t, f } = useLanguage()
   const { entry, token } = receipt
-  const service = findService(business, entry.serviceId ?? '')?.name[lang] ?? ''
-  const resource = findResource(business, entry.resourceId)?.name[lang] ?? ''
+  const service = serviceName(business, entry.serviceId)[lang]
+  const resource = bookedResource(business, entry.resourceId).name[lang]
   return (
     <section className="confirm" aria-live="polite">
       <div>

@@ -1,8 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { BUSINESSES, findResource } from '@/domain/catalog'
-import type { BusinessId, Entry, Interval, Settings } from '@/domain/types'
+import { bookedResource } from '@/domain/catalog'
+import type { Business, Entry, Interval, Settings } from '@/domain/types'
 import { MINUTE } from '@/domain/types'
 import { useLanguage } from '@/features/shared/language'
 import { dropEntry, putEntry, type Sandbox } from '@/features/shared/use-sandbox'
@@ -24,7 +24,7 @@ export type Owner = {
 }
 
 /** Everything the owner can do, shown at once and taken back when the server refuses. */
-export function useOwner(sandbox: Sandbox, business: BusinessId): Owner {
+export function useOwner(sandbox: Sandbox, business: Business): Owner {
   const { lang, t, f } = useLanguage()
   const [notice, setNotice] = useState<Notice | null>(null)
   const { id } = sandbox.view
@@ -78,7 +78,7 @@ export function useOwner(sandbox: Sandbox, business: BusinessId): Owner {
       )
       if (moved) {
         const who = entry.customer[lang] || t.owner.blocked
-        const person = findResource(BUSINESSES[business], to.resourceId)?.name[lang] ?? ''
+        const person = bookedResource(business, to.resourceId).name[lang]
         tell('good', t.owner.moved(who, f.time(to.start), person))
       }
       return moved
@@ -102,8 +102,8 @@ export function useOwner(sandbox: Sandbox, business: BusinessId): Owner {
     add: (input) =>
       submit(() => sandbox.run(() => api.addEntry(id, input), null, (result) => putEntry(result.entry))),
     saveSettings: (settings) => {
-      const change = (view: Sandbox['view']) => ({ ...view, settings: { ...view.settings, [business]: settings } })
-      return submit(() => sandbox.run(() => api.saveSettings(id, { business, settings }), change, () => change))
+      const change = (view: Sandbox['view']) => ({ ...view, settings: { ...view.settings, [business.id]: settings } })
+      return submit(() => sandbox.run(() => api.saveSettings(id, { business: business.id, settings }), change, () => change))
     },
   }
 }

@@ -1,13 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { summariseDay, busyFrom } from '@/domain/availability'
-import { BUSINESSES } from '@/domain/catalog'
+import { closestSelection, summariseDay, busyFrom } from '@/domain/availability'
 import { dayFrame } from '@/domain/frame'
 import { bookableDates, openWindow } from '@/domain/hours'
 import type { BusinessId } from '@/domain/types'
 import { DayStrip } from '@/features/booking/day-strip'
-import { initialSelection } from '@/features/booking/use-booking'
 import { ConnectionBar } from '@/features/shared/connection-bar'
 import { Header } from '@/features/shared/header'
 import { useLanguage } from '@/features/shared/language'
@@ -24,15 +22,15 @@ import { useOwnerDay } from './use-owner-day'
 /** The owner's calendar on its own. */
 export function OwnerPage({ initial, businessId }: { initial: SandboxView; businessId: BusinessId }) {
   const { lang, t, f } = useLanguage()
-  const business = BUSINESSES[businessId]
   const sandbox = useSandbox(initial, 'owner')
+  const business = sandbox.view.businesses[businessId]
   const now = useNow(sandbox.view.now)
   const { entries, settings: all } = sandbox.view
   const settings = all[businessId]
   const context = { business, settings, now }
   const busy = busyFrom(entries, businessId)
   const days = bookableDates(business, settings, now).map((day) =>
-    summariseDay(context, initialSelection(business), day, busy),
+    summariseDay(context, closestSelection(business, null), day, busy),
   )
   // Today, or the next day with any work in it when today is closed or over.
   const [chosenDate, setDate] = useState(

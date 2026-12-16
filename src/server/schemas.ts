@@ -2,15 +2,7 @@ import { z } from 'zod'
 import { BUSINESS_IDS } from '@/domain/types'
 import { isLocalDate } from '@/domain/time'
 import { NAME_MAX, NOTE_MAX } from '@/lib/limits'
-
-// Control characters and bidi overrides can disguise text in a calendar someone else reads.
-const UNSAFE_TEXT = /[\p{Cc}\p{Cf}]/gu
-const cleaned = (max: number) =>
-  z
-    .string()
-    .max(max * 2)
-    .transform((value) => value.replace(UNSAFE_TEXT, '').replace(/\s+/g, ' ').trim())
-    .pipe(z.string().max(max))
+import { cleaned, settings } from '@/lib/validation'
 
 const name = cleaned(NAME_MAX).pipe(z.string().min(1))
 const business = z.enum(BUSINESS_IDS)
@@ -61,29 +53,7 @@ export const ownerChangeInput = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('cancel') }),
 ])
 
-const wallRange = z
-  .strictObject({
-    from: z.number().int().min(0).max(1439).multipleOf(15),
-    to: z.number().int().min(15).max(1800).multipleOf(15),
-  })
-  .refine(({ from, to }) => to > from, 'A range ends after it starts')
-
-const dayHours = z
-  .strictObject({
-    from: z.number().int().min(0).max(1425).multipleOf(15),
-    to: z.number().int().min(15).max(1800).multipleOf(15),
-    closed: z.boolean(),
-    breaks: z.array(wallRange).max(3),
-  })
-  .refine(({ from, to, closed }) => closed || (to > from && to - from <= 1440), 'Opening hours end after they start')
-
-export const settingsInput = z.strictObject({
-  business,
-  settings: z.strictObject({
-    week: z.array(dayHours).length(7),
-    bufferMin: z.number().int().min(0).max(30).multipleOf(5),
-  }),
-})
+export const settingsInput = z.strictObject({ business, settings })
 
 export const waitingInput = z.strictObject({
   business,

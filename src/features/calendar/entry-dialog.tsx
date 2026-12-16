@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
-import { findService } from '@/domain/catalog'
+import { calendarResources, serviceName } from '@/domain/catalog'
 import { MINUTE, type Business, type Entry, type Instant, type Interval } from '@/domain/types'
 import { Dialog } from '@/features/shared/dialog'
 import { useLanguage } from '@/features/shared/language'
@@ -17,7 +17,7 @@ export function EntryDialog({ business, entry, frame, now, owner, onClose }: Pro
   const { lang, t, f } = useLanguage()
   const isBlock = entry.kind === 'block'
   const isOffer = entry.status === 'offered'
-  const service = findService(business, entry.serviceId ?? '')?.name[lang]
+  const service = serviceName(business, entry.serviceId)[lang]
   const customer = entry.customer[lang]
 
   async function close(work: Promise<boolean>) {
@@ -104,7 +104,7 @@ function MoveForm({ business, entry, frame, onMove }: MoveProps) {
         <SelectField
           label={t.entry.column[business.id]}
           value={resourceId}
-          options={business.resources.map(({ id, name }) => ({ value: id, label: name[lang] }))}
+          options={calendarResources(business, [entry]).map(({ id, name }) => ({ value: id, label: name[lang] }))}
           onChange={setResourceId}
         />
         <SelectField

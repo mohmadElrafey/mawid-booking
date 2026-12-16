@@ -1,21 +1,22 @@
 'use client'
 
-import { BUSINESSES, findResource } from '@/domain/catalog'
+import { bookedResource } from '@/domain/catalog'
+import type { Business } from '@/domain/types'
 import { useLanguage } from '@/features/shared/language'
 import type { Race, Runner } from './use-race'
 
-type Props = { race: Race; onAgain: (() => void) | null }
+type Props = { business: Business; race: Race; onAgain: (() => void) | null }
 
 const count = (runners: Runner[], state: Runner['state']) => runners.filter((runner) => runner.state === state).length
 
 /** One row per request. The bar is the time until its answer, all on the same scale. */
-export function RacePanel({ race, onAgain }: Props) {
+export function RacePanel({ business, race, onAgain }: Props) {
   const { lang, t, f } = useLanguage()
   const { target, runners, isRunning, error } = race
   if (!target) return null
   const answered = runners.flatMap(({ ms }) => (ms === null ? [] : [ms]))
   const slowest = Math.max(1, ...answered)
-  const person = findResource(BUSINESSES[target.business], target.resourceId)?.name[lang] ?? ''
+  const person = bookedResource(business, target.resourceId).name[lang]
   const [won, lost, failed] = [count(runners, 'won'), count(runners, 'lost'), count(runners, 'error')]
   const label = { sent: t.race.pending, won: t.race.won, lost: t.race.lost, error: t.race.error }
 

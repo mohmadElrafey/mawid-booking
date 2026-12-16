@@ -1,5 +1,5 @@
 import { dateOfStart } from '@/domain/availability'
-import { findResource, findService, offers } from '@/domain/catalog'
+import { bookedResource, findResource, findService, offers } from '@/domain/catalog'
 import { bookableDates } from '@/domain/hours'
 import { overlaps } from '@/domain/intervals'
 import { priceFor } from '@/domain/pricing'
@@ -124,34 +124,38 @@ export async function changeEntry(
     return withoutSecrets(result.entry)
   }
 
-  const resource = findResource(context.business, input.resourceId)
-  if (!resource) throw new AppError('unavailable', { reason: 'not_offered' })
+  // A booking may stay with someone who takes no new ones, but not move to them.
+  const { resourceId } = input
+  if (resourceId !== entry.resourceId && !findResource(context.business, resourceId)) {
+    throw new AppError('unavailable', { reason: 'not_offered' })
+  }
   assertInCalendar(context, input.start)
   const slot = { start: input.start, end: input.start + input.durationMin * MINUTE }
   const result = await deps.store.updateEntry(
     sandboxId,
     entryId,
-    { resourceId: resource.id, ...slot, price: movedPrice(context, entry, resource.id, slot) },
+    { resourceId, ...slot, price: movedPrice(context, entry, resourceId, slot) },
     ['booked', 'arrived'],
   )
   if (result.kind === 'missing') throw new AppError('not_changeable')
   if (result.kind === 'conflict') {
-    const wanted = { ...entry, ...slot, resourceId: resource.id, end: slot.end + entry.bufferMin * MINUTE }
+    const wanted = { ...entry, ...slot, resourceId, end: slot.end + entry.bufferMin * MINUTE }
     throw new AppError('taken', { clash: await findClash(deps, sandboxId, wanted) })
   }
-  if (entry.start !== slot.start || entry.resourceId !== resource.id) await offerFreedTime(deps, sandboxId, entry)
+  if (entry.start !== slot.start || entry.resourceId !== resourceId) await offerFreedTime(deps, sandboxId, entry)
   return withoutSecrets(result.entry)
 }
 
 /** Hourly resources are charged for the new time; a fixed price stays what the customer was told. */
 function movedPrice({ business, settings }: Context, entry: Entry, resourceId: string, slot: Interval): number {
-  const resource = findResource(business, resourceId)
-  if (!resource?.rate || entry.kind === 'block') return entry.price
+  const isMoved = slot.start !== entry.start || slot.end !== entry.end || resourceId !== entry.resourceId
+  const resource = bookedResource(business, resourceId)
+  if (!isMoved || !resource.rate || entry.kind === 'block') return entry.price
   const date = dateOfStart(business, settings, slot.start) ?? localDate(slot.start, business.timeZone)
   return priceFor(business, undefined, resource, date, slot)
 }
 
 export async function saveSettings(deps: Deps, sandboxId: string, { business, settings }: SettingsInput): Promise<void> {
   await limit(deps, `owner:${sandboxId}`, CHANGES_PER_MINUTE)
-  if (!(await deps.store.saveSettings(sandboxId, business, settings))) throw new AppError('expired')
+  if (!(await deps.store.saveSettings(sandboxId, business, { ...settings, saved: true }))) throw new AppError('expired')
 }

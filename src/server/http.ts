@@ -1,8 +1,9 @@
 import type { z } from 'zod'
-import { AppError, type ErrorBody } from './errors'
+import { AppError, type ErrorBody, type ErrorCode } from './errors'
 import { hashAddress, ID_PATTERN } from './ids'
 
 const MAX_BODY = 8 * 1024
+const RETRY_SECONDS: Partial<Record<ErrorCode, string>> = { rate_limited: '30', locked: '600' }
 
 export const NO_STORE = { 'Cache-Control': 'private, no-store' }
 
@@ -27,18 +28,23 @@ function refuse(error: unknown): Response {
   if (!(error instanceof AppError)) console.error(error)
   const known = error instanceof AppError ? error : new AppError('server')
   const body: ErrorBody = { error: { code: known.code, ...known.details } }
-  const retry = known.code === 'rate_limited' ? { 'Retry-After': '30' } : undefined
-  return Response.json(body, { status: known.status, headers: { ...NO_STORE, ...retry } })
+  const retry = RETRY_SECONDS[known.code]
+  const headers = { ...NO_STORE, ...(retry && { 'Retry-After': retry }) }
+  return Response.json(body, { status: known.status, headers })
 }
 
 export const ok = (body: unknown, status = 200) => Response.json(body, { status, headers: NO_STORE })
 
 /** Reads a JSON body of limited size. Requiring the JSON type also keeps plain cross-site forms out. */
-export async function readBody<Schema extends z.ZodType>(request: Request, schema: Schema): Promise<z.output<Schema>> {
+export async function readBody<Schema extends z.ZodType>(
+  request: Request,
+  schema: Schema,
+  maxBytes = MAX_BODY,
+): Promise<z.output<Schema>> {
   if (!request.headers.get('content-type')?.startsWith('application/json')) throw new AppError('invalid')
-  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY) throw new AppError('invalid')
+  if (Number(request.headers.get('content-length') ?? 0) > maxBytes) throw new AppError('invalid')
   const text = await request.text()
-  if (text.length > MAX_BODY) throw new AppError('invalid')
+  if (Buffer.byteLength(text) > maxBytes) throw new AppError('invalid')
   let json: unknown
   try {
     json = JSON.parse(text)

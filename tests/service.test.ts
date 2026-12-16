@@ -244,7 +244,9 @@ describe('what leaves the server', () => {
     await book('18:30', { name: 'Secret Name' })
     const view = await readSandbox(deps, ID, 'public')
     expect(view?.entries).toHaveLength(1)
-    expect(JSON.stringify(view)).not.toMatch(/Secret Name|180|token|clientKey/)
+    expect(JSON.stringify(view)).not.toMatch(/Secret Name|token|clientKey/)
+    // The price list is public. What somebody paid is not.
+    expect(JSON.stringify(view?.entries)).not.toMatch(/180/)
   })
 
   it('answers a poll only when something changed, and says when the demo is over', async () => {

@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useState, type FormEvent } from 'react'
-import { findResource, findService } from '@/domain/catalog'
+import { bookedResource, serviceName } from '@/domain/catalog'
 import type { Selection } from '@/domain/availability'
 import type { Business, LocalDate } from '@/domain/types'
 import { useLanguage } from '@/features/shared/language'
@@ -71,7 +71,7 @@ export function WaitingStatus({ business, waiting, showTip, onAccepted }: PlaceP
   if (!mine || mine.status === 'accepted') return null
 
   if (offer) {
-    const person = findResource(business, offer.resourceId)?.name[lang] ?? ''
+    const person = bookedResource(business, offer.resourceId).name[lang]
     return (
       <section className="confirm offer" aria-live="assertive">
         <div>
@@ -100,7 +100,7 @@ export function WaitingStatus({ business, waiting, showTip, onAccepted }: PlaceP
   }
 
   const isOver = mine.status === 'left'
-  const service = findService(business, mine.serviceId)?.name[lang] ?? ''
+  const service = serviceName(business, mine.serviceId)[lang]
   return (
     <section className="confirm" aria-live="polite">
       <div>

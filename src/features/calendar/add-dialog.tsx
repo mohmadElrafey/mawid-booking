@@ -32,7 +32,8 @@ export function AddDialog({ business, frame, at, owner, onClose }: Props) {
   const [isSending, setSending] = useState(false)
   const [clientKey] = useState(newClientKey)
 
-  const resource = business.resources.find(({ id }) => id === resourceId)!
+  // The list can change while this form is open.
+  const resource = business.resources.find(({ id }) => id === resourceId) ?? business.resources[0]!
   const services = business.services.filter(({ id }) => offers(resource, id))
   const service = services.find(({ id }) => id === serviceId) ?? services[0]!
 
@@ -44,7 +45,7 @@ export function AddDialog({ business, frame, at, owner, onClose }: Props) {
       return
     }
     setSending(true)
-    const shared = { business: business.id, resourceId, start, clientKey }
+    const shared = { business: business.id, resourceId: resource.id, start, clientKey }
     const failure = await owner.add(
       kind === 'booking'
         ? { kind, ...shared, serviceId: service.id, name: text }
@@ -91,7 +92,7 @@ export function AddDialog({ business, frame, at, owner, onClose }: Props) {
         <div className="grid grid-cols-2 gap-3">
           <SelectField
             label={t.entry.column[business.id]}
-            value={resourceId}
+            value={resource.id}
             options={business.resources.map(({ id, name }) => ({ value: id, label: name[lang] }))}
             onChange={setResourceId}
           />

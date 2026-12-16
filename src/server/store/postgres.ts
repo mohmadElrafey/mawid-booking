@@ -6,7 +6,6 @@ import {
   type EntrySource,
   type EntryStatus,
   type Instant,
-  type Settings,
   type Text,
   type Waiting,
   type WaitStatus,
@@ -15,6 +14,8 @@ import { SCHEMA } from './schema'
 import {
   LIMITS,
   type AllSettings,
+  type ContentRow,
+  type DemoCount,
   type EntryChange,
   type InsertResult,
   type Limits,
@@ -22,6 +23,7 @@ import {
   type Snapshot,
   type Store,
   type StoredEntry,
+  type StoredSettings,
   type StoredWaiting,
   type UpdateResult,
 } from './types'
@@ -68,6 +70,11 @@ type WaitingRow = {
   client_key: string
 }
 
+type ContentRecord = { version: number; doc: unknown; updated_at: Time }
+
+/** One row holds everything that is published. */
+const CONTENT_ID = 'site'
+
 const iso = (instant: Instant) => new Date(instant).toISOString()
 const ms = (time: Time): Instant => new Date(time).getTime()
 
@@ -86,6 +93,12 @@ const toEntry = (row: Omit<EntryRow, 'token' | 'client_key'>): Entry => ({
   price: row.price,
   createdAt: ms(row.created_at),
   offerExpiresAt: row.offer_expires_at === null ? null : ms(row.offer_expires_at),
+})
+
+const toContent = (row: ContentRecord): ContentRow => ({
+  version: row.version,
+  doc: row.doc,
+  savedAt: ms(row.updated_at),
 })
 
 const toStoredEntry = (row: EntryRow): StoredEntry => ({
@@ -181,15 +194,17 @@ export class PostgresStore implements Store {
   }
 
   async peek(id: string, now: Instant) {
-    const [row] = await this.query<{ version: number; offer_due: boolean }>(
-      `SELECT version::integer AS version, EXISTS (
+    const [row] = await this.query<{ version: number; content_version: number; offer_due: boolean }>(
+      `SELECT version::integer AS version,
+       coalesce((SELECT version FROM mawid_content WHERE id = '${CONTENT_ID}'), 0) AS content_version,
+       EXISTS (
          SELECT 1 FROM mawid_entry e
          WHERE e.sandbox_id = s.id AND e.status = 'offered' AND e.offer_expires_at <= $2
        ) AS offer_due
        FROM mawid_sandbox s WHERE id = $1 AND expires_at > $2`,
       [id, iso(now)],
     )
-    return row ? { version: row.version, offerDue: row.offer_due } : null
+    return row ? { version: row.version, contentVersion: row.content_version, offerDue: row.offer_due } : null
   }
 
   async read(id: string, now: Instant): Promise<Snapshot | null> {
@@ -202,12 +217,14 @@ export class PostgresStore implements Store {
       expires_at: Time
       entries: EntryRow[]
       waiting: WaitingRow[]
+      content: ContentRecord | null
     }>(
       `SELECT s.id, s.version::integer AS version, s.settings, s.created_at, s.expires_at,
          (SELECT coalesce(json_agg(e ORDER BY e.starts_at, e.id), '[]'::json) FROM mawid_entry e
           WHERE e.sandbox_id = s.id AND e.status <> 'cancelled') AS entries,
          (SELECT coalesce(json_agg(w ORDER BY w.created_at, w.id), '[]'::json) FROM mawid_waiting w
-          WHERE w.sandbox_id = s.id) AS waiting
+          WHERE w.sandbox_id = s.id) AS waiting,
+         (SELECT to_json(c) FROM mawid_content c WHERE c.id = '${CONTENT_ID}') AS content
        FROM mawid_sandbox s WHERE s.id = $1 AND s.expires_at > $2`,
       [id, iso(now)],
     )
@@ -220,10 +237,11 @@ export class PostgresStore implements Store {
       expiresAt: ms(row.expires_at),
       entries: row.entries.map(toEntry),
       waiting: row.waiting.map(toWaiting),
+      content: row.content && toContent(row.content),
     }
   }
 
-  async saveSettings(id: string, business: BusinessId, settings: Settings): Promise<boolean> {
+  async saveSettings(id: string, business: BusinessId, settings: StoredSettings): Promise<boolean> {
     const rows = await this.query(
       `UPDATE mawid_sandbox SET settings = jsonb_set(settings, ARRAY[$2::text], $3::jsonb), version = version + 1
        WHERE id = $1 RETURNING id`,
@@ -395,6 +413,35 @@ export class PostgresStore implements Store {
       [key, iso(now), iso(now - windowMs)],
     )
     return (row?.hits ?? limit + 1) <= limit
+  }
+
+  async readContent(): Promise<ContentRow | null> {
+    const [row] = await this.query<ContentRecord>('SELECT * FROM mawid_content WHERE id = $1', [CONTENT_ID])
+    return row ? toContent(row) : null
+  }
+
+  async saveContent(doc: unknown, expected: number, now: Instant): Promise<ContentRow | null> {
+    const [row] = await this.query<ContentRecord>(
+      expected === 0
+        ? `INSERT INTO mawid_content (id, doc, version, updated_at) VALUES ($1, $2::jsonb, $3::integer + 1, $4)
+           ON CONFLICT (id) DO NOTHING RETURNING *`
+        : `UPDATE mawid_content SET doc = $2::jsonb, version = version + 1, updated_at = $4
+           WHERE id = $1 AND version = $3::integer RETURNING *`,
+      [CONTENT_ID, JSON.stringify(doc), expected, iso(now)],
+    )
+    return row ? toContent(row) : null
+  }
+
+  async countDemos(now: Instant): Promise<DemoCount> {
+    // Seeded entries have no private link.
+    const [row] = await this.query<DemoCount>(
+      `SELECT count(*)::integer AS demos, coalesce(sum(
+         (SELECT count(*) FROM mawid_entry e WHERE e.sandbox_id = s.id AND e.kind = 'booking' AND e.token <> '')
+       ), 0)::integer AS bookings
+       FROM mawid_sandbox s WHERE s.expires_at > $1`,
+      [iso(now)],
+    )
+    return row ?? { demos: 0, bookings: 0 }
   }
 
   private async query<Row>(text: string, params: unknown[]): Promise<Row[]> {

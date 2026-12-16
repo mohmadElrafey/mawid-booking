@@ -46,9 +46,26 @@ export function busyFrom(entries: Entry[], businessId: string): Busy[] {
 }
 
 export function candidates(business: Business, { serviceId, resourceId }: Selection): Resource[] {
+  if (!findService(business, serviceId)) return []
   return business.resources.filter(
     (resource) => (resourceId === ANY || resource.id === resourceId) && offers(resource, serviceId),
   )
+}
+
+/**
+ * A choice that can be booked, as near to `wanted` as the business allows. Without a
+ * wish it is the first one offered. For pitches the pitch decides, elsewhere the service.
+ */
+export function closestSelection(business: Business, wanted: Selection | null): Selection {
+  const resource = findResource(business, wanted?.resourceId ?? '')
+  if (business.allowAny) {
+    const service = findService(business, wanted?.serviceId ?? '') ?? business.services[0]!
+    return { serviceId: service.id, resourceId: resource && offers(resource, service.id) ? resource.id : ANY }
+  }
+  const chosen = resource ?? business.resources[0]!
+  const offered = business.services.filter(({ id }) => offers(chosen, id))
+  const service = offered.find(({ id }) => id === wanted?.serviceId) ?? offered[0]!
+  return { serviceId: service.id, resourceId: chosen.id }
 }
 
 /** The business date whose opening hours contain this instant. */

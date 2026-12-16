@@ -40,7 +40,7 @@ export function CustomerSide({ business, booking, waiting, frame, onSubmit, onAc
     <>
       <div className="area-choices flex flex-col gap-3" data-side="customer">
         {isRacing && demo ? (
-          <RacePanel race={demo.race} onAgain={demo.onRaceAgain} />
+          <RacePanel business={business} race={demo.race} onAgain={demo.onRaceAgain} />
         ) : (
           <>
             <div>
@@ -84,6 +84,9 @@ export function CustomerSide({ business, booking, waiting, frame, onSubmit, onAc
 
       {!isRacing && (
         <div className="area-confirm flex flex-col gap-3" data-side="customer">
+          <div role="status" className="empty:hidden">
+            {booking.isChoiceGone && <p className="problem">{t.booking.choiceGone}</p>}
+          </div>
           {isWaiting && (
             <WaitingStatus business={business} waiting={waiting} showTip={Boolean(demo)} onAccepted={onAccepted} />
           )}

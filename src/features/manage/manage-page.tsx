@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { BUSINESSES, findResource, findService } from '@/domain/catalog'
+import { candidates } from '@/domain/availability'
+import { bookedResource, serviceName } from '@/domain/catalog'
 import { localDate } from '@/domain/time'
 import { ConnectionBar } from '@/features/shared/connection-bar'
 import { Header } from '@/features/shared/header'
@@ -29,7 +30,7 @@ export function ManagePage({ initial, initialReceipt, token }: Props) {
   const [isMoved, setMoved] = useState(false)
   const [isBusy, setBusy] = useState(false)
 
-  const business = BUSINESSES[saved.entry.business]
+  const business = sandbox.view.businesses[saved.entry.business]
   // The business may move or cancel it too. The shared state says where it is now.
   const live = sandbox.view.entries.find(({ id }) => id === saved.entry.id)
   const isGone = saved.entry.status !== 'cancelled' && !live && sandbox.view.version > initial.version
@@ -41,7 +42,9 @@ export function ManagePage({ initial, initialReceipt, token }: Props) {
   const changeUntil = entry.start - business.rules.changeNoticeMin * 60_000
   const isCancelled = entry.status === 'cancelled'
   const canChange = entry.status === 'booked' && now <= changeUntil
+  const isOffered = candidates(business, { serviceId: entry.serviceId ?? '', resourceId: entry.resourceId }).length > 0
   const deadline = f.list(f.time(changeUntil), f.day(localDate(changeUntil, business.timeZone)))
+  const isMoving = step === 'move' && canChange && isOffered
   const title = isCancelled ? t.manage.cancelled : entry.end < now ? t.manage.past : t.manage.confirmed
 
   async function change(input: ManageInput) {
@@ -74,8 +77,8 @@ export function ManagePage({ initial, initialReceipt, token }: Props) {
         <Ticket
           business={business}
           entry={entry}
-          service={findService(business, entry.serviceId ?? '')?.name[lang] ?? ''}
-          resource={findResource(business, entry.resourceId)?.name[lang] ?? ''}
+          service={serviceName(business, entry.serviceId)[lang]}
+          resource={bookedResource(business, entry.resourceId).name[lang]}
         />
 
         <div aria-live="polite">
@@ -88,16 +91,18 @@ export function ManagePage({ initial, initialReceipt, token }: Props) {
           )}
         </div>
 
-        {!isCancelled && step !== 'move' && (
+        {!isCancelled && !isMoving && (
           <div className="mt-5 flex flex-wrap items-center gap-2">
             <a className="button" href={`/api/manage/${token}/calendar?lang=${lang}`} download="booking.ics">
               {t.booking.calendarFile}
             </a>
             {canChange && step === 'view' && (
               <>
-                <button type="button" className="button-quiet" onClick={() => setStep('move')}>
-                  {t.manage.changeTime}
-                </button>
+                {isOffered && (
+                  <button type="button" className="button-quiet" onClick={() => setStep('move')}>
+                    {t.manage.changeTime}
+                  </button>
+                )}
                 <button type="button" className="button-danger px-3" onClick={() => setStep('cancel')}>
                   {t.manage.cancel}
                 </button>
@@ -120,7 +125,7 @@ export function ManagePage({ initial, initialReceipt, token }: Props) {
           </section>
         )}
 
-        {step === 'move' && canChange && (
+        {isMoving && (
           <ChangeTime
             view={sandbox.view}
             business={business}
@@ -140,11 +145,12 @@ export function ManagePage({ initial, initialReceipt, token }: Props) {
             {t.manage.bookAgain}
           </a>
         ) : (
-          step !== 'move' && (
+          !isMoving && (
             <div className="mt-5 text-(--soft)">
               {entry.status === 'booked' && (
                 <p>{canChange ? t.manage.rule(deadline) : t.manage.tooLate(deadline)}</p>
               )}
+              {canChange && !isOffered && <p>{t.manage.notOffered}</p>}
               <p>{t.manage.keepLink}</p>
             </div>
           )

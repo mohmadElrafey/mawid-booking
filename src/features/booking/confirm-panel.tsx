@@ -70,7 +70,7 @@ export function ConfirmPanel({ booking, onSubmit }: Props) {
             {t.booking.nameMissing}
           </p>
         )}
-        {error && (
+        {error && !booking.isChoiceGone && (
           <p className="problem">
             {error.code === 'offline' ? t.offline : t.errors[error.code]}
             {error.details.reason && ` ${t.reasons[error.details.reason]}.`}

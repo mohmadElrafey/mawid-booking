@@ -6,13 +6,13 @@ import {
   type Entry,
   type EntryStatus,
   type Instant,
-  type Settings,
   type WaitStatus,
 } from '@/domain/types'
 import { KeyedMutex } from './mutex'
 import {
   LIMITS,
   withoutSecrets,
+  type ContentRow,
   type EntryChange,
   type InsertResult,
   type Limits,
@@ -20,6 +20,7 @@ import {
   type Snapshot,
   type Store,
   type StoredEntry,
+  type StoredSettings,
   type StoredWaiting,
   type UpdateResult,
 } from './types'
@@ -33,12 +34,16 @@ type Sandbox = NewSandbox & {
 const laneOf = (sandboxId: string, entry: Pick<Entry, 'business' | 'resourceId'>) =>
   `${sandboxId}/${entry.business}/${entry.resourceId}`
 
+/** Seeded entries have no private link. */
+const isMadeByVisitor = ({ kind, token }: StoredEntry) => kind === 'booking' && token !== ''
+
 /** For development and tests. Holds one process worth of data, so it cannot serve several instances. */
 export class MemoryStore implements Store {
   readonly guard = 'memory'
   private readonly sandboxes = new Map<string, Sandbox>()
   private readonly rates = new Map<string, { since: Instant; hits: number }>()
   private readonly lanes = new KeyedMutex()
+  private content: ContentRow | null = null
 
   constructor(private readonly limits: Limits = LIMITS) {}
 
@@ -65,7 +70,7 @@ export class MemoryStore implements Store {
     const offerDue = [...sandbox.entries.values()].some(
       (entry) => entry.status === 'offered' && entry.offerExpiresAt !== null && entry.offerExpiresAt <= now,
     )
-    return { version: sandbox.version, offerDue }
+    return { version: sandbox.version, contentVersion: this.content?.version ?? 0, offerDue }
   }
 
   async read(id: string, now: Instant): Promise<Snapshot | null> {
@@ -76,10 +81,11 @@ export class MemoryStore implements Store {
       ...rest,
       entries: [...entries.values()].filter((entry) => entry.status !== 'cancelled').map(withoutSecrets),
       waiting: [...waiting.values()].map(withoutSecrets),
+      content: this.content,
     })
   }
 
-  async saveSettings(id: string, business: BusinessId, settings: Settings): Promise<boolean> {
+  async saveSettings(id: string, business: BusinessId, settings: StoredSettings): Promise<boolean> {
     const sandbox = this.sandboxes.get(id)
     if (!sandbox) return false
     sandbox.settings = { ...sandbox.settings, [business]: structuredClone(settings) }
@@ -172,6 +178,22 @@ export class MemoryStore implements Store {
     const next = !rate || rate.since <= now - windowMs ? { since: now, hits: 1 } : { ...rate, hits: rate.hits + 1 }
     this.rates.set(key, next)
     return next.hits <= limit
+  }
+
+  async readContent(): Promise<ContentRow | null> {
+    return structuredClone(this.content)
+  }
+
+  async saveContent(doc: unknown, expected: number, now: Instant): Promise<ContentRow | null> {
+    if ((this.content?.version ?? 0) !== expected) return null
+    this.content = structuredClone({ version: expected + 1, doc, savedAt: now })
+    return this.readContent()
+  }
+
+  async countDemos(now: Instant) {
+    const open = [...this.sandboxes.values()].filter(({ expiresAt }) => expiresAt > now)
+    const made = open.flatMap(({ entries }) => [...entries.values()].filter(isMadeByVisitor))
+    return { demos: open.length, bookings: made.length }
   }
 
   private live(id: string, now: Instant): Sandbox | undefined {

@@ -1,14 +1,16 @@
 'use client'
 
 import type { CSSProperties } from 'react'
-import { findResource, findService } from '@/domain/catalog'
-import { MINUTE, type Business, type Entry, type Interval } from '@/domain/types'
+import { bookedResource, serviceName } from '@/domain/catalog'
+import { MINUTE, type Business, type Entry, type Interval, type Resource } from '@/domain/types'
 import { useLanguage } from '@/features/shared/language'
 import { place } from '@/features/shared/layout'
 import type { Drag } from './use-drag'
 
 type Props = {
   business: Business
+  /** The columns of the calendar, in order. */
+  resources: Resource[]
   entry: Entry
   frame: Interval
   drag: Drag
@@ -21,19 +23,18 @@ type Props = {
 const linesFor = (minutes: number) => (minutes < 24 ? 0 : minutes < 45 ? 1 : minutes < 58 ? 2 : 3)
 
 /** One entry. Its height is its length, and the striped tail is the time kept free after it. */
-export function EntryBlock({ business, entry, frame, drag, isArriving, isFresh, onOpen }: Props) {
+export function EntryBlock({ business, resources, entry, frame, drag, isArriving, isFresh, onOpen }: Props) {
   const { lang, t, f } = useLanguage()
   const draft = drag.draft?.entryId === entry.id ? drag.draft : null
   const shown = draft ?? entry
-  const column = business.resources.findIndex(({ id }) => id === shown.resourceId)
+  const column = resources.findIndex(({ id }) => id === shown.resourceId)
   const minutes = (shown.end - shown.start) / MINUTE
-  const person = findResource(business, shown.resourceId)?.name[lang] ?? ''
-  const service = findService(business, entry.serviceId ?? '')?.name[lang]
+  const person = bookedResource(business, shown.resourceId).name[lang]
   const customer = entry.customer[lang]
   const isBlock = entry.kind === 'block'
   const lines = linesFor(minutes)
   const title = isBlock ? customer || t.owner.blocked : entry.status === 'offered' ? t.owner.heldFor(customer) : customer
-  const detail = isBlock ? (customer ? t.owner.blocked : '') : (service ?? '')
+  const detail = isBlock ? (customer ? t.owner.blocked : '') : serviceName(business, entry.serviceId)[lang]
   const range = f.range(shown.start, shown.end)
   const state = isBlock ? 'block' : entry.status
 

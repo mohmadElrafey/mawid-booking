@@ -185,7 +185,8 @@
   /* Controls */
   .button,
   .button-quiet,
-  .button-danger {
+  .button-danger,
+  .admin-publish {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -201,6 +202,11 @@
   .button {
     background: var(--button);
     color: var(--on-button);
+  }
+  /* On the dark bar the plain button would disappear. */
+  .admin-publish {
+    background: var(--on-bar);
+    color: var(--bar);
   }
   .button:hover:not(:disabled) {
     background: color-mix(in oklab, var(--button) 86%, white);
@@ -324,6 +330,7 @@
     background: var(--surface);
     line-height: 1.2;
     text-align: center;
+    overflow-wrap: anywhere;
   }
   .chip:hover {
     border-color: var(--ink);
@@ -549,6 +556,15 @@
     font-size: 1.375rem;
     line-height: 1.2;
     white-space: nowrap;
+  }
+  /* The name goes first when space is short. Its room at the sides is for letters wider than their box. */
+  .calendar-head-name {
+    flex: none;
+    max-inline-size: calc(100% + 0.8rem);
+    margin-inline: -0.4rem;
+    padding-inline: 0.4rem;
+    overflow-x: clip;
+    text-overflow: ellipsis;
   }
   .calendar-head-detail {
     overflow: hidden;
@@ -1229,6 +1245,157 @@
     .ticket > div + div {
       border-block-start: 0;
       border-inline-start: 2px dashed var(--ink);
+    }
+  }
+}
+
+/* Dashboard: the site owner's side. Same parts as the site, one column on a phone and two on a desk. */
+@layer components {
+  .admin {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 1.5rem;
+    inline-size: 100%;
+    max-inline-size: 80rem;
+    margin-inline: auto;
+    padding: 1rem clamp(0.75rem, 3vw, 1.5rem) 2rem;
+  }
+  .admin-overview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem 1.5rem;
+  }
+  .admin-columns {
+    display: grid;
+    gap: 2rem clamp(1.5rem, 4vw, 3.5rem);
+  }
+  .admin-column {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+    min-inline-size: 0;
+  }
+  .admin-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding-block-start: 0.75rem;
+    border-block-start: 2px solid var(--ink);
+  }
+  .admin-row {
+    border-block-start: 1px solid var(--line);
+  }
+  .admin-row:last-child {
+    border-block-end: 1px solid var(--line);
+  }
+  .admin-row[data-open] {
+    background: var(--surface);
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+  }
+  .admin-row-head {
+    position: relative;
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.6rem;
+    min-inline-size: 0;
+    min-block-size: 3.5rem;
+    padding: 0.35rem 0.5rem;
+    line-height: 1.25;
+    text-align: start;
+  }
+  .admin-row-head:hover {
+    background: color-mix(in oklab, var(--ink) 5%, transparent);
+  }
+  .admin-row-head[aria-expanded='true'] > svg {
+    transform: rotate(180deg);
+  }
+  .admin-row-name {
+    display: block;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .admin-row-facts {
+    display: block;
+    color: var(--soft);
+    font-size: 0.875rem;
+  }
+  .admin-row-facts strong {
+    margin-inline-end: 0.5rem;
+    padding-inline: 0.35rem;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    font-size: 0.75rem;
+  }
+  .admin-row[data-hidden] .admin-row-name {
+    color: var(--soft);
+  }
+  .admin-row .icon-button[aria-disabled='true'] {
+    opacity: 0.3;
+    cursor: not-allowed;
+  }
+  .admin-row > [role='status'] {
+    padding-inline: 0.5rem;
+  }
+  .admin-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 0.75rem 0.75rem 0.5rem;
+    border-block-start: 1px solid var(--line);
+  }
+  .admin-week {
+    display: grid;
+    font-size: 0.9375rem;
+  }
+  .admin-week > div {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 0.5rem;
+    padding-block: 0.2rem;
+    border-block-start: 1px solid var(--line);
+  }
+  .admin-week dd {
+    font-variant-numeric: tabular-nums;
+  }
+  .admin-week dd span {
+    display: inline-block;
+    color: var(--soft);
+  }
+  .admin-save {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.5rem;
+    padding: 0.6rem clamp(0.75rem, 3vw, 1.5rem) max(0.6rem, env(safe-area-inset-bottom));
+    background: var(--bar);
+    color: var(--on-bar);
+  }
+  /* Stays in the page without a size, so that a screen reader hears the first message. */
+  .admin-save[data-empty] {
+    padding: 0;
+  }
+  .admin-save[data-tone='bad'] {
+    box-shadow: inset 10px 0 0 var(--you);
+  }
+  .admin-save .button-quiet {
+    border-color: rgb(255 255 255 / 0.5);
+    background: transparent;
+    color: inherit;
+  }
+  .admin-save :focus-visible {
+    outline-color: #fff;
+  }
+  @media (min-width: 68rem) {
+    .admin-columns {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
     }
   }
 }

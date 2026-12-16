@@ -26,7 +26,7 @@ async function toError(response: Response): Promise<ApiError> {
   }
 }
 
-async function send<Result>(method: 'POST' | 'PATCH' | 'PUT', path: string, body: unknown = {}): Promise<Result> {
+export async function send<Result>(method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body: unknown = {}): Promise<Result> {
   const response = await fetch(`/api/${path}`, {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -36,10 +36,12 @@ async function send<Result>(method: 'POST' | 'PATCH' | 'PUT', path: string, body
   return (await response.json()) as Result
 }
 
-/** Null means nothing changed since `version`. */
-export async function fetchState(id: string, kind: ViewKind, version: number): Promise<SandboxView | null> {
+export type Versions = Pick<SandboxView, 'version' | 'contentVersion'>
+
+/** Null means nothing changed since these versions. */
+export async function fetchState(id: string, kind: ViewKind, known: Versions): Promise<SandboxView | null> {
   const response = await fetch(`/api/sandboxes/${id}/state?view=${kind}`, {
-    headers: { 'If-None-Match': `W/"v${version}-${kind}"` },
+    headers: { 'If-None-Match': `W/"v${known.version}.${known.contentVersion}-${kind}"` },
     cache: 'no-store',
   })
   if (response.status === 304) return null

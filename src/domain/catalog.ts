@@ -1,4 +1,4 @@
-import type { Business, BusinessId, DayHours, Resource, Service, WallRange } from './types'
+import { MINUTE, type Business, type BusinessId, type Catalog, type DayHours, type Entry, type Resource, type Service, type Text, type WallRange } from './types'
 
 const at = (hours: number, minutes = 0) => hours * 60 + minutes
 const day = (from: number, to: number, breaks: WallRange[] = []): DayHours => ({ from, to, closed: false, breaks })
@@ -61,6 +61,7 @@ const barber: Business = {
       day(at(11), at(23)),
     ],
   },
+  former: { services: [], resources: [] },
 }
 
 const pitchDay = () => day(at(16), at(26))
@@ -115,9 +116,11 @@ const pitch: Business = {
     bufferMin: 0,
     week: [pitchDay(), pitchDay(), pitchDay(), pitchDay(), pitchDay(), pitchDay(), pitchDay()],
   },
+  former: { services: [], resources: [] },
 }
 
-export const BUSINESSES: Record<BusinessId, Business> = { barber, pitch }
+/** The original data. What the site shows is this until something else is published on the dashboard. */
+export const BUSINESSES: Catalog = { barber, pitch }
 
 export function findService(business: Business, id: string): Service | undefined {
   return business.services.find((service) => service.id === id)
@@ -125,6 +128,43 @@ export function findService(business: Business, id: string): Service | undefined
 
 export function findResource(business: Business, id: string): Resource | undefined {
   return business.resources.find((resource) => resource.id === id)
+}
+
+const GONE_SERVICE: Text = { en: 'Earlier service', ar: 'خدمة سابقة' }
+const GONE_RESOURCE: Record<BusinessId, Text> = {
+  barber: { en: 'Former barber', ar: 'حلاق سابق' },
+  pitch: { en: 'Former pitch', ar: 'ملعب سابق' },
+}
+
+/** What an existing booking was made for, also when it can no longer be booked. */
+export function serviceName(business: Business, id: string | null): Text {
+  const known = [...business.services, ...business.former.services].find((service) => service.id === id)
+  return known?.name ?? GONE_SERVICE
+}
+
+/** Whoever or whatever an existing booking is on, also when it can no longer be booked. */
+export function bookedResource(business: Business, id: string): Resource {
+  const known = findResource(business, id) ?? business.former.resources.find((resource) => resource.id === id)
+  return known ?? { id, name: GONE_RESOURCE[business.id], detail: { en: '', ar: '' }, breaks: [] }
+}
+
+/** The columns of a calendar: everything on offer, then whatever else still has one of these entries. */
+export function calendarResources(business: Business, entries: Entry[]): Resource[] {
+  const others = entries.map(({ resourceId }) => resourceId).filter((id) => !findResource(business, id))
+  return [...business.resources, ...[...new Set(others)].sort().map((id) => bookedResource(business, id))]
+}
+
+/** The business as one of its bookings knows it: with the length and price that were agreed. */
+export function asAgreed(business: Business, entry: Entry): Business {
+  const durationMin = (entry.end - entry.start) / MINUTE
+  return {
+    ...business,
+    services: business.services.map((service) =>
+      service.id === entry.serviceId
+        ? { ...service, durationMin, ...(service.price !== undefined && { price: entry.price }) }
+        : service,
+    ),
+  }
 }
 
 export function offers(resource: Resource, serviceId: string): boolean {

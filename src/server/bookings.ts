@@ -7,9 +7,10 @@ import {
   nearestAlternatives,
   type Selection,
 } from '@/domain/availability'
-import { BUSINESSES } from '@/domain/catalog'
+import { asAgreed } from '@/domain/catalog'
 import { bookableDates } from '@/domain/hours'
 import { ANY, MINUTE, type Business, type BusinessId, type Entry, type Instant, type LocalDate, type Settings } from '@/domain/types'
+import { catalogOf, readCatalog, settingsOf } from './content'
 import { AppError } from './errors'
 import { offerFreedTime } from './offers'
 import type { Deps } from './sandbox'
@@ -31,7 +32,8 @@ export async function loadSnapshot(deps: Deps, sandboxId: string): Promise<Snaps
 }
 
 export function contextOf(snapshot: Snapshot, businessId: BusinessId, now: Instant): Context {
-  return { business: BUSINESSES[businessId], settings: snapshot.settings[businessId], now }
+  const business = catalogOf(snapshot.content)[businessId]
+  return { business, settings: settingsOf(snapshot.settings[businessId], business), now }
 }
 
 export async function limit(deps: Deps, key: string, count: number): Promise<void> {
@@ -45,11 +47,11 @@ export function created(result: InsertResult): StoredEntry | 'conflict' {
   return result.kind === 'conflict' ? 'conflict' : result.entry
 }
 
-const changeUntil = (entry: Entry) => entry.start - BUSINESSES[entry.business].rules.changeNoticeMin * MINUTE
+const changeUntil = (entry: Entry, { rules }: Business) => entry.start - rules.changeNoticeMin * MINUTE
 
-function toReceipt(stored: StoredEntry): Receipt {
+function toReceipt(stored: StoredEntry, business: Business): Receipt {
   const entry = withoutSecrets(stored)
-  return { entry, token: stored.token, changeUntil: changeUntil(entry) }
+  return { entry, token: stored.token, changeUntil: changeUntil(entry, business) }
 }
 
 async function refuseTaken(
@@ -127,7 +129,7 @@ export async function bookOnline(deps: Deps, sandboxId: string, input: BookingIn
     if (result === 'conflict') continue
     // The same key with a different request is a client bug, not a retry.
     if (result.start !== input.start || result.serviceId !== input.serviceId) throw new AppError('invalid')
-    return toReceipt(result)
+    return toReceipt(result, business)
   }
   return refuseTaken(deps, sandboxId, business.id, selection, input.start)
 }
@@ -145,9 +147,13 @@ async function ownBooking(deps: Deps, token: string) {
   return found
 }
 
-export async function readBooking(deps: Deps, token: string): Promise<Receipt & { sandboxId: string }> {
-  const { sandboxId, entry } = await ownBooking(deps, token)
-  return { ...toReceipt(entry), sandboxId }
+export async function readBooking(
+  deps: Deps,
+  token: string,
+): Promise<Receipt & { business: Business; sandboxId: string }> {
+  const [{ sandboxId, entry }, catalog] = await Promise.all([ownBooking(deps, token), readCatalog(deps)])
+  const business = catalog[entry.business]
+  return { ...toReceipt(entry, business), business, sandboxId }
 }
 
 export async function changeBooking(deps: Deps, token: string, input: ManageInput): Promise<Receipt> {
@@ -155,16 +161,17 @@ export async function changeBooking(deps: Deps, token: string, input: ManageInpu
   await limit(deps, `book:${sandboxId}`, 30)
   if (entry.status !== 'booked') throw new AppError('not_changeable')
   const now = deps.now()
-  if (now > changeUntil(entry)) throw new AppError('too_late')
+  const { business, settings } = contextOf(await loadSnapshot(deps, sandboxId), entry.business, now)
+  if (now > changeUntil(entry, business)) throw new AppError('too_late')
 
   if (input.action === 'cancel') {
     const result = await deps.store.updateEntry(sandboxId, entry.id, { status: 'cancelled' }, ['booked'])
     if (result.kind !== 'updated') throw new AppError('not_changeable')
     await offerFreedTime(deps, sandboxId, entry)
-    return toReceipt(result.entry)
+    return toReceipt(result.entry, business)
   }
 
-  const context = contextOf(await loadSnapshot(deps, sandboxId), entry.business, now)
+  const context = { business: asAgreed(business, entry), settings, now }
   const selection = { serviceId: entry.serviceId ?? '', resourceId: input.resourceId }
   const checked = checkRules(context, selection, input.start)
   if ('reason' in checked) throw new AppError('unavailable', { reason: checked.reason })
@@ -177,7 +184,7 @@ export async function changeBooking(deps: Deps, token: string, input: ManageInpu
   if (result.kind === 'missing') throw new AppError('not_changeable')
   if (result.kind === 'conflict') return refuseTaken(deps, sandboxId, entry.business, selection, input.start)
   await offerFreedTime(deps, sandboxId, entry)
-  return toReceipt(result.entry)
+  return toReceipt(result.entry, business)
 }
 
 export async function joinWaitingList(deps: Deps, sandboxId: string, input: WaitingInput): Promise<WaitingReceipt> {
@@ -228,10 +235,11 @@ export async function answerWaiting(
   }
 
   if (waiting.status !== 'offered' || !waiting.entryId) throw new AppError('offer_gone')
-  const held = (await loadSnapshot(deps, sandboxId)).entries.find(({ id }) => id === waiting.entryId)
+  const snapshot = await loadSnapshot(deps, sandboxId)
+  const held = snapshot.entries.find(({ id }) => id === waiting.entryId)
   if (!held?.offerExpiresAt || held.offerExpiresAt <= deps.now()) throw new AppError('offer_gone')
   const result = await deps.store.updateEntry(sandboxId, held.id, { status: 'booked' }, ['offered'])
   if (result.kind !== 'updated') throw new AppError('offer_gone')
   await deps.store.updateWaiting(sandboxId, waiting.id, { status: 'accepted', entryId: held.id }, ['offered'])
-  return { waiting: 'accepted', receipt: toReceipt(result.entry) }
+  return { waiting: 'accepted', receipt: toReceipt(result.entry, catalogOf(snapshot.content)[held.business]) }
 }

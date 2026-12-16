@@ -7,7 +7,7 @@ const HOUR = 60 * MINUTE
 
 /** The stretch of real time a day view draws: opening hours plus anything placed outside them, on whole hours. */
 export function dayFrame(business: Business, settings: Settings, date: LocalDate, entries: Entry[]): Interval {
-  const usual = business.defaults.week.find((day) => !day.closed)!
+  const usual = business.defaults.week.find((day) => !day.closed) ?? { from: 9 * 60, to: 21 * 60 }
   const shown = openWindow(business, settings, date) ?? rangeToInterval(date, usual, business.timeZone)
   const nearby = { start: shown.start - 3 * HOUR, end: shown.end + 2 * HOUR }
   const own = entries.filter((entry) => entry.business === business.id && overlaps(entry, nearby))

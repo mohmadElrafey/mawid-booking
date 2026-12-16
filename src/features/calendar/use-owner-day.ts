@@ -12,7 +12,7 @@ const QUARTER = 15 * MINUTE
 
 /** State of the owner's side, kept apart from its layout: the demo and the owner page arrange it differently. */
 export function useOwnerDay(sandbox: Sandbox, business: Business, date: LocalDate, frame: Interval, now: Instant) {
-  const owner = useOwner(sandbox, business.id)
+  const owner = useOwner(sandbox, business)
   const [open, setOpen] = useState<Open | null>(null)
   const [showsGaps, setShowsGaps] = useState(false)
   const { entries, settings: all, waiting } = sandbox.view

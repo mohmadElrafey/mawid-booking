@@ -2,9 +2,8 @@
 
 import { useMemo } from 'react'
 import { busyFrom, dayStarts, summariseDay, type DaySummary, type Selection, type Start } from '@/domain/availability'
-import { BUSINESSES } from '@/domain/catalog'
 import { bookableDates } from '@/domain/hours'
-import type { Business, BusinessId, Instant, LocalDate, Settings } from '@/domain/types'
+import type { Business, Instant, LocalDate, Settings } from '@/domain/types'
 import type { SandboxView } from '@/server/views'
 
 export type Week = { business: Business; settings: Settings; days: DaySummary[]; startsOn: (date: LocalDate) => Start[] }
@@ -15,20 +14,19 @@ export type Week = { business: Business; settings: Settings; days: DaySummary[];
  */
 export function useWeek(
   view: SandboxView,
-  businessId: BusinessId,
+  business: Business,
   { serviceId, resourceId }: Selection,
   now: Instant,
   ignoreEntryId?: string,
 ): Week {
   const { entries, settings: all } = view
   return useMemo(() => {
-    const business = BUSINESSES[businessId]
-    const settings = all[businessId]
+    const settings = all[business.id]
     const context = { business, settings, now }
     const selection = { serviceId, resourceId }
     const busy = busyFrom(
       entries.filter(({ id }) => id !== ignoreEntryId),
-      businessId,
+      business.id,
     )
     return {
       business,
@@ -36,7 +34,7 @@ export function useWeek(
       days: bookableDates(business, settings, now).map((date) => summariseDay(context, selection, date, busy)),
       startsOn: (date) => dayStarts(context, selection, date, busy),
     }
-  }, [entries, all, businessId, serviceId, resourceId, now, ignoreEntryId])
+  }, [entries, all, business, serviceId, resourceId, now, ignoreEntryId])
 }
 
 /** Opens on the first day with a real choice of times, so late visitors do not land on an empty evening. */

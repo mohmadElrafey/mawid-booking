@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Entry } from '@/domain/types'
-import { fetchState, toApiError } from '@/lib/api'
+import { fetchState, toApiError, type Versions } from '@/lib/api'
 import type { SandboxView, ViewKind } from '@/server/views'
 
 const POLL_MS = 2_000
@@ -23,6 +23,12 @@ export type Sandbox = {
   run: <Result>(request: () => Promise<Result>, change: Change | null, settle: (result: Result) => Change) => Promise<Result>
 }
 
+/** Answers can arrive out of order. An older one must not undo a newer one. */
+const isNewer = (next: Versions, known: Versions) =>
+  next.version >= known.version &&
+  next.contentVersion >= known.contentVersion &&
+  (next.version > known.version || next.contentVersion > known.contentVersion)
+
 export const putEntry =
   (entry: Entry): Change =>
   (view) => ({ ...view, entries: [...view.entries.filter(({ id }) => id !== entry.id), entry] })
@@ -36,7 +42,7 @@ export function useSandbox(initial: SandboxView, kind: ViewKind): Sandbox {
   const [server, setServer] = useState(initial)
   const [pending, setPending] = useState<Pending[]>([])
   const [connection, setConnection] = useState<Connection>('live')
-  const version = useRef(initial.version)
+  const known = useRef<Versions>(initial)
   const nextId = useRef(0)
   const poke = useRef<() => void>(() => {})
 
@@ -49,10 +55,10 @@ export function useSandbox(initial: SandboxView, kind: ViewKind): Sandbox {
       clearTimeout(timer)
       if (document.hidden) return
       try {
-        const next = await fetchState(initial.id, kind, version.current)
+        const next = await fetchState(initial.id, kind, known.current)
         if (stopped) return
-        if (next && next.version > version.current) {
-          version.current = next.version
+        if (next && isNewer(next, known.current)) {
+          known.current = next
           setServer(next)
         }
         failures = 0

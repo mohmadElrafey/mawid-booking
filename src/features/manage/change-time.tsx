@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { asAgreed } from '@/domain/catalog'
 import { dayFrame, upcomingFrame } from '@/domain/frame'
 import { businessDate, openWindow } from '@/domain/hours'
 import type { Business, Entry, Instant } from '@/domain/types'
@@ -21,10 +22,11 @@ type Props = {
 }
 
 /** The same times as the booking page, with the booking's own slot counted as free. */
-export function ChangeTime({ view, business, entry, now, isBusy, onChoose, onClose }: Props) {
+export function ChangeTime({ view, business: current, entry, now, isBusy, onChoose, onClose }: Props) {
   const { t, f } = useLanguage()
   const selection = { serviceId: entry.serviceId ?? '', resourceId: entry.resourceId }
-  const week = useWeek(view, business.id, selection, now, entry.id)
+  const business = useMemo(() => asAgreed(current, entry), [current, entry])
+  const week = useWeek(view, business, selection, now, entry.id)
   const [date, setDate] = useState(() => businessDate(business, week.settings, entry.start))
   const [pickedAt, setPickedAt] = useState<Instant | null>(null)
   const starts = week.startsOn(date)

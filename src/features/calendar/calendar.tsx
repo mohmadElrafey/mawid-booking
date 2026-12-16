@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, type CSSProperties, type MouseEvent } from 'react'
-import { findResource } from '@/domain/catalog'
+import { bookedResource, calendarResources, findResource } from '@/domain/catalog'
 import { resourceDay } from '@/domain/hours'
 import { overlaps, subtract } from '@/domain/intervals'
 import type { Gap } from '@/domain/totals'
@@ -44,12 +44,13 @@ export function Calendar(props: Props) {
   const { business, settings, date, frame, entries, gaps, now, arrivingId, freshId, onMove, onOpen, onAddAt } = props
   const { lang, t, f } = useLanguage()
   const body = useRef<HTMLDivElement>(null)
-  const { resources } = business
+  const visible = entries.filter(
+    (entry) => entry.business === business.id && entry.status !== 'cancelled' && overlaps(entry, frame),
+  )
+  const resources = calendarResources(business, visible)
   const drag = useDrag({ body, frame, resources, onCommit: onMove })
   const order = new Map(resources.map(({ id }, index) => [id, index]))
-  const shown = entries
-    .filter((entry) => entry.business === business.id && entry.status !== 'cancelled' && overlaps(entry, frame))
-    .sort((a, b) => order.get(a.resourceId)! - order.get(b.resourceId)! || a.start - b.start)
+  const shown = visible.sort((a, b) => order.get(a.resourceId)! - order.get(b.resourceId)! || a.start - b.start)
   const isToday = now > frame.start && now < frame.end
   const keyDraft = drag.draft?.by === 'keyboard' ? drag.draft : null
 
@@ -68,9 +69,11 @@ export function Calendar(props: Props) {
       <div className="calendar-corner" aria-hidden="true" />
       <ul className="calendar-heads">
         {resources.map((resource) => (
-          <li key={resource.id}>
-            <span className="font-display">{resource.name[lang]}</span>
-            <span className="calendar-head-detail">{resource.detail[lang]}</span>
+          <li key={resource.id} title={resource.name[lang]}>
+            <span className="calendar-head-name font-display">{resource.name[lang]}</span>
+            <span className="calendar-head-detail">
+              {findResource(business, resource.id) ? resource.detail[lang] : t.owner.former}
+            </span>
           </li>
         ))}
       </ul>
@@ -92,10 +95,11 @@ export function Calendar(props: Props) {
 
       <div className="calendar-body" ref={body}>
         {resources.map((resource) => {
-          const day = resourceDay(business, settings, resource, date)
+          const isOffered = findResource(business, resource.id) !== undefined
+          const day = isOffered ? resourceDay(business, settings, resource, date) : null
           const isShut = (part: Interval) => !day?.breaks.some((range) => overlaps(range, part))
           return (
-            <div key={resource.id} className="calendar-column" onClick={(event) => addAt(event, resource.id)}>
+            <div key={resource.id} className="calendar-column" onClick={isOffered ? (event) => addAt(event, resource.id) : undefined}>
               {business.id === 'pitch' && <PitchMarkings />}
               {subtract(frame, day?.working ?? []).map((part) => (
                 <div
@@ -122,6 +126,7 @@ export function Calendar(props: Props) {
             <EntryBlock
               key={entry.id}
               business={business}
+              resources={resources}
               entry={entry}
               frame={frame}
               drag={drag}
@@ -144,7 +149,7 @@ export function Calendar(props: Props) {
         {keyDraft &&
           t.owner.keyDraft(
             f.range(keyDraft.start, keyDraft.end),
-            findResource(business, keyDraft.resourceId)?.name[lang] ?? '',
+            bookedResource(business, keyDraft.resourceId).name[lang],
           )}
       </p>
     </section>

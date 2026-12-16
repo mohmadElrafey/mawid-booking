@@ -1,9 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { findResource, findService, offers } from '@/domain/catalog'
 import { wallMinutes } from '@/domain/time'
-import type { Alternative, Selection, Start } from '@/domain/availability'
+import { closestSelection, type Alternative, type Selection, type Start } from '@/domain/availability'
 import { ANY, type Business, type BusinessId, type Instant, type LocalDate } from '@/domain/types'
 import { putEntry, type Sandbox } from '@/features/shared/use-sandbox'
 import { api, newClientKey, toApiError, type ApiError } from '@/lib/api'
@@ -21,6 +20,8 @@ export type Booking = {
   name: string
   isSending: boolean
   error: ApiError | null
+  /** What the visitor chose was hidden or deleted. `selection` is then the nearest choice, with no time picked. */
+  isChoiceGone: boolean
   alternatives: Alternative[]
   receipt: Receipt | null
   chooseService: (id: string) => void
@@ -37,10 +38,6 @@ export type Booking = {
 /** `suggestTime` keeps a likely time picked until the visitor picks one, so that one tap is enough. */
 type Options = { name?: string; suggestTime?: boolean }
 
-export function initialSelection(business: Business): Selection {
-  return { serviceId: business.services[0]!.id, resourceId: business.allowAny ? ANY : business.resources[0]!.id }
-}
-
 /** The free start nearest to early evening: a time people do want, with the calendar around it in view. */
 function suggestedStart(starts: Start[], timeZone: string): Start | null {
   const distance = ({ start }: Start) => Math.abs(wallMinutes(start, timeZone) - EVENING)
@@ -55,8 +52,12 @@ export function useBooking(
   { name: firstName = '', suggestTime = false }: Options = {},
 ): Booking {
   const businessId: BusinessId = business.id
-  const [selection, setSelection] = useState(() => initialSelection(business))
-  const week = useWeek(sandbox.view, businessId, selection, now)
+  // Null until the visitor chooses, so that an untouched page simply follows what is offered.
+  const [chosen, setChosen] = useState<Selection | null>(null)
+  const selection = closestSelection(business, chosen)
+  const isReplaced =
+    chosen !== null && (chosen.serviceId !== selection.serviceId || chosen.resourceId !== selection.resourceId)
+  const week = useWeek(sandbox.view, business, selection, now)
   const [chosenDate, setDate] = useState(() => firstGoodDay(week))
   const date = week.days.some((day) => day.date === chosenDate) ? chosenDate : week.days[0]!.date
   const starts = week.startsOn(date)
@@ -69,10 +70,11 @@ export function useBooking(
   const [clientKey, setClientKey] = useState<string | null>(null)
 
   // A time the visitor chose is never swapped for another one, even when it has just been taken.
-  const picked =
+  const pickedHere =
     pickedAt === null && suggestTime
       ? suggestedStart(starts, business.timeZone)
       : (starts.find((option) => option.start === pickedAt && option.free.length > 0) ?? null)
+  const picked = isReplaced ? null : pickedHere
 
   function change(next: () => void) {
     next()
@@ -81,16 +83,11 @@ export function useBooking(
     setClientKey(null)
   }
 
-  function chooseService(serviceId: string) {
-    change(() => {
-      const resource = findResource(business, selection.resourceId)
-      const keeps = !resource || offers(resource, serviceId)
-      setSelection({ serviceId, resourceId: keeps ? selection.resourceId : ANY })
-    })
-  }
+  const choose = (part: Partial<Selection>) =>
+    change(() => setChosen(closestSelection(business, { ...selection, ...part })))
 
   async function submit(): Promise<Receipt | null> {
-    if (!picked || isSending || !findService(business, selection.serviceId)) return null
+    if (!picked || isSending) return null
     const key = clientKey ?? newClientKey()
     setClientKey(key)
     setSending(true)
@@ -123,10 +120,11 @@ export function useBooking(
     name,
     isSending,
     error,
+    isChoiceGone: !receipt && (isReplaced || error?.details.reason === 'not_offered'),
     alternatives: error?.details.alternatives ?? [],
     receipt,
-    chooseService,
-    chooseResource: (resourceId) => change(() => setSelection({ ...selection, resourceId })),
+    chooseService: (serviceId) => choose({ serviceId }),
+    chooseResource: (resourceId) => choose({ resourceId }),
     chooseDate: (next) =>
       change(() => {
         setDate(next)
@@ -135,7 +133,7 @@ export function useBooking(
     pick: (start, resourceId) =>
       change(() => {
         setPickedAt(start)
-        if (resourceId && selection.resourceId !== ANY) setSelection({ ...selection, resourceId })
+        setChosen(resourceId && selection.resourceId !== ANY ? { ...selection, resourceId } : selection)
       }),
     setName,
     submit,

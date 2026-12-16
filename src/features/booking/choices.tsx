@@ -1,6 +1,7 @@
 'use client'
 
 import { candidates, type Selection } from '@/domain/availability'
+import { findResource, offers } from '@/domain/catalog'
 import { ANY, type Business, type Resource } from '@/domain/types'
 import { useLanguage } from '@/features/shared/language'
 import { PitchShape } from './pitch-shape'
@@ -73,6 +74,8 @@ function BarberChoices({ business, selection, onService, onResource }: Props) {
 
 function PitchChoices({ business, selection, onService, onResource }: Props) {
   const { lang, t, f } = useLanguage()
+  const chosen = findResource(business, selection.resourceId)
+  const lengths = business.services.filter(({ id }) => !chosen || offers(chosen, id))
   return (
     <>
       <fieldset className="field">
@@ -87,9 +90,9 @@ function PitchChoices({ business, selection, onService, onResource }: Props) {
               onChange={() => onResource(pitch.id)}
             />
             <PitchShape size={pitch.size ?? 5} />
-            <span className="grow leading-tight whitespace-nowrap">
+            <span className="min-w-0 grow leading-tight">
               <span className="font-semibold">{pitch.name[lang]}</span>{' '}
-              <span className="option-detail">{pitch.detail[lang]}</span>
+              <span className="option-detail inline-block">{pitch.detail[lang]}</span>
             </span>
             <span className="text-end text-sm whitespace-nowrap">{t.booking.perHour(f.money(pitch.rate?.base ?? 0))}</span>
           </label>
@@ -98,7 +101,7 @@ function PitchChoices({ business, selection, onService, onResource }: Props) {
       <fieldset className="field">
         <legend>{t.booking.length}</legend>
         <div className="grid grid-cols-2 gap-1.5">
-          {business.services.map((service) => (
+          {lengths.map((service) => (
             <label key={service.id} className="chip">
               <input
                 type="radio"

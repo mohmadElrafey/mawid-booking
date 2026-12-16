@@ -1,5 +1,6 @@
-import type { Entry, Instant, Waiting } from '@/domain/types'
-import type { AllSettings, Snapshot } from './store/types'
+import type { BusinessId, Catalog, Entry, Instant, Settings, Waiting } from '@/domain/types'
+import { catalogOf, settingsOf } from './content'
+import type { Snapshot } from './store/types'
 
 export type ViewKind = 'public' | 'owner'
 
@@ -7,10 +8,14 @@ export type ViewKind = 'public' | 'owner'
 export type SandboxView = {
   id: string
   version: number
+  /** Rises when the dashboard publishes something. */
+  contentVersion: number
   /** Server clock, so that a wrong clock on the device does not move the current time line. */
   now: Instant
   expiresAt: Instant
-  settings: AllSettings
+  businesses: Catalog
+  /** The hours in force: the visitor's own, or else the published ones. */
+  settings: Record<BusinessId, Settings>
   entries: Entry[]
   waiting: Waiting[]
 }
@@ -21,8 +26,13 @@ const NOBODY = { en: '', ar: '' }
 const hideEntry = (entry: Entry): Entry => ({ ...entry, customer: NOBODY, price: 0, source: 'online', serviceId: null })
 
 export function toView(snapshot: Snapshot, kind: ViewKind, now: Instant): SandboxView {
-  const { id, version, expiresAt, settings, entries, waiting } = snapshot
-  const base = { id, version, now, expiresAt, settings }
+  const { id, version, expiresAt, content, entries, waiting } = snapshot
+  const businesses = catalogOf(content)
+  const settings = {
+    barber: settingsOf(snapshot.settings.barber, businesses.barber),
+    pitch: settingsOf(snapshot.settings.pitch, businesses.pitch),
+  }
+  const base = { id, version, contentVersion: content?.version ?? 0, now, expiresAt, businesses, settings }
   if (kind === 'owner') return { ...base, entries, waiting }
   return {
     ...base,

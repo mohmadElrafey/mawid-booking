@@ -65,7 +65,11 @@ export type Business = {
   peak?: WallRange
   rules: Rules
   defaults: Settings
+  /** Hidden or deleted, so nothing new can be booked on them. Bookings made before still need their names. */
+  former: { services: Service[]; resources: Resource[] }
 }
+
+export type Catalog = Record<BusinessId, Business>
 
 export const ACTIVE_STATUSES = ['booked', 'arrived', 'offered'] as const
 export type EntryStatus = (typeof ACTIVE_STATUSES)[number] | 'no_show' | 'cancelled'

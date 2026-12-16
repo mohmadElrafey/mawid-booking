@@ -16,6 +16,12 @@ export type ErrorCode =
   | 'full'
   | 'rate_limited'
   | 'server'
+  | 'not_configured'
+  | 'signed_out'
+  | 'wrong_password'
+  | 'locked'
+  | 'forbidden'
+  | 'outdated'
 
 export type ErrorDetails = { reason?: RuleReason; alternatives?: Alternative[]; clash?: Clash }
 
@@ -34,6 +40,12 @@ const STATUS: Record<ErrorCode, number> = {
   full: 403,
   rate_limited: 429,
   server: 500,
+  not_configured: 503,
+  signed_out: 401,
+  wrong_password: 401,
+  locked: 429,
+  forbidden: 403,
+  outdated: 409,
 }
 
 /** An expected refusal, sent to the client as it is. */

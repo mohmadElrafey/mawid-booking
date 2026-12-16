@@ -1,4 +1,5 @@
-import { resourceDay } from './hours'
+import { findResource } from './catalog'
+import { openWindow, resourceDay } from './hours'
 import { overlaps, subtract, total } from './intervals'
 import {
   holdEnd,
@@ -62,6 +63,16 @@ export function dayTotals(
       }
     }
   }
+  // Whoever is no longer on the list has no time to sell, but the bookings made before still count.
+  const open = openWindow(business, settings, date)
+  for (const entry of entries) {
+    const isElsewhere = entry.business === business.id && !findResource(business, entry.resourceId)
+    if (!open || !isElsewhere || entry.kind !== 'booking' || entry.status === 'offered') continue
+    if (!isActive(entry) || !overlaps(entry, open)) continue
+    bookings += 1
+    revenue += entry.price
+  }
+
   return {
     occupancy: sellable > 0 ? Math.min(1, booked / sellable) : 0,
     bookings,

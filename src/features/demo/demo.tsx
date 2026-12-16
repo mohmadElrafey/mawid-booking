@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { BUSINESSES } from '@/domain/catalog'
 import { BUSINESS_IDS, type BusinessId } from '@/domain/types'
 import { ConnectionBar } from '@/features/shared/connection-bar'
 import { Header, Switch } from '@/features/shared/header'
@@ -52,7 +51,7 @@ export function Demo({ initial, initialBusiness }: { initial: SandboxView; initi
       <main className="flex flex-1 flex-col">
         <Pair
           key={businessId}
-          business={BUSINESSES[businessId]}
+          business={sandbox.view.businesses[businessId]}
           sandbox={sandbox}
           now={now}
           side={side}

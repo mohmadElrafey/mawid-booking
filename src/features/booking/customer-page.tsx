@@ -1,7 +1,6 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { BUSINESSES } from '@/domain/catalog'
 import { dayFrame, upcomingFrame } from '@/domain/frame'
 import type { BusinessId } from '@/domain/types'
 import { ConnectionBar } from '@/features/shared/connection-bar'
@@ -19,8 +18,8 @@ import { useWaiting } from './use-waiting'
 export function CustomerPage({ initial, businessId }: { initial: SandboxView; businessId: BusinessId }) {
   const { lang, t, f } = useLanguage()
   const router = useRouter()
-  const business = BUSINESSES[businessId]
   const sandbox = useSandbox(initial, 'public')
+  const business = sandbox.view.businesses[businessId]
   const now = useNow(sandbox.view.now)
   const booking = useBooking(sandbox, business, now)
   const waiting = useWaiting(sandbox, businessId)

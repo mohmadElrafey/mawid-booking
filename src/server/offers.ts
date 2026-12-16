@@ -1,7 +1,7 @@
 import { busyFrom, dateOfStart } from '@/domain/availability'
-import { BUSINESSES } from '@/domain/catalog'
 import { holdEnd, MINUTE, type Entry } from '@/domain/types'
 import { nextOffer, OFFER_MINUTES } from '@/domain/waitlist'
+import { catalogOf, settingsOf } from './content'
 import type { Deps } from './sandbox'
 
 /** Holds freed time for the first person on the waiting list whose service fits into it. */
@@ -10,8 +10,8 @@ export async function offerFreedTime(deps: Deps, sandboxId: string, freed: Entry
   const now = deps.now()
   const snapshot = await store.read(sandboxId, now)
   if (!snapshot) return
-  const business = BUSINESSES[freed.business]
-  const context = { business, settings: snapshot.settings[business.id], now }
+  const business = catalogOf(snapshot.content)[freed.business]
+  const context = { business, settings: settingsOf(snapshot.settings[business.id], business), now }
   const date = dateOfStart(business, context.settings, freed.start)
   if (!date) return
 

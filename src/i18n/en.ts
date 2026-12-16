@@ -28,6 +28,12 @@ const errors: Record<ErrorCode, string> = {
   full: 'This demo has reached its limit of bookings.',
   rate_limited: 'Too many requests. Wait half a minute and try again.',
   server: 'The server could not answer. Try again.',
+  not_configured: 'The dashboard is not set up on this server.',
+  signed_out: 'Your sign-in has ended. Sign in again.',
+  wrong_password: 'That password is not right.',
+  locked: 'Too many tries. Wait ten minutes and try again.',
+  forbidden: 'This request did not come from the dashboard.',
+  outdated: 'A newer version was saved somewhere else.',
 }
 
 const statuses: Record<EntryStatus, string> = {
@@ -85,6 +91,7 @@ export const en = {
     sending: 'Booking…',
     freeSlot: (time: string, price: string) => `${time}, free, ${price}`,
     nearest: 'Nearest free times',
+    choiceGone: 'What you chose is no longer offered. Look at your choices again, then pick a time.',
     booked: 'Booked',
     bookedWith: (service: string, person: string) => `${service} with ${person}`,
     bookedOn: (length: string, pitch: string) => `${pitch}, ${length}`,
@@ -145,6 +152,7 @@ export const en = {
     cancelAsk: 'Cancel this booking?',
     cancelYes: 'Yes, cancel it',
     cancelNo: 'Keep it',
+    notOffered: 'This choice is no longer offered, so the time cannot be changed here. You can still cancel.',
     moved: 'Moved to the new time.',
     bookAgain: 'Book another time',
     keepLink: 'Keep this page: the link is the key to your booking.',
@@ -172,6 +180,7 @@ export const en = {
     keyHelp: 'Arrow keys move it, Shift and up or down change its length. Enter opens it.',
     keyDraft: (range: string, person: string) => `${range}, ${person}. Enter to save, Escape to undo.`,
     resize: 'Change the length',
+    former: 'no new bookings',
   },
   entry: {
     arrived: 'Arrived',

@@ -3,12 +3,15 @@ import { btree_gist } from '@electric-sql/pglite/contrib/btree_gist'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { BUSINESSES } from '@/domain/catalog'
+import { NONE_RETIRED, ORIGINAL } from '@/domain/content'
 import { overlaps } from '@/domain/intervals'
 import { randomFrom, seedEntries } from '@/domain/seed'
 import { holdEnd, isActive, MINUTE } from '@/domain/types'
 import { MemoryStore } from '@/server/store/memory'
 import { PostgresStore, type Sql } from '@/server/store/postgres'
+import { SCHEMA } from '@/server/store/schema'
 import type { Limits, Store, StoredEntry, StoredWaiting } from '@/server/store/types'
+import { toView } from '@/server/views'
 import { entry, minutes } from './helpers'
 import { SERVER_URL, temporaryDatabase, toSql } from './server-db'
 
@@ -52,6 +55,32 @@ if (serverUrl) {
     },
   })
 }
+
+it('adds the content table to a database that is already in use', async () => {
+  const db = await PGlite.create({ extensions: { btree_gist } })
+  const older = SCHEMA.replace(/CREATE TABLE IF NOT EXISTS mawid_content[\s\S]*?\);/, '')
+  expect(older).not.toContain('mawid_content')
+  await db.exec(older)
+  await db.query(
+    `INSERT INTO mawid_sandbox (id, settings, created_at, expires_at) VALUES ('old', $1::jsonb, now(), $2)`,
+    [JSON.stringify(settings), new Date(NOW + DAY).toISOString()],
+  )
+  const store = new PostgresStore({
+    query: async <Row>(text: string, params: unknown[]) => (await db.query<Row>(text, params)).rows,
+    exec: async (text) => void (await db.exec(text)),
+  })
+  expect(await store.peek('old', NOW)).toEqual({ version: 1, contentVersion: 0, offerDue: false })
+  const snapshot = (await store.read('old', NOW))!
+  // Postgres gives the keys back in an order of its own, which must not look like a change.
+  expect(toView(snapshot, 'owner', NOW).settings).toEqual(settings)
+  const longer = structuredClone(ORIGINAL)
+  longer.barber.defaults.bufferMin = 10
+  await store.saveContent({ content: longer, retired: NONE_RETIRED }, 0, NOW)
+  expect(toView((await store.read('old', NOW))!, 'owner', NOW).settings.barber.bufferMin).toBe(10)
+  await store.saveSettings('old', 'barber', { ...settings.barber, saved: true })
+  expect(toView((await store.read('old', NOW))!, 'owner', NOW).settings.barber).toEqual(settings.barber)
+  await db.close()
+}, 60_000)
 
 let counter = 0
 const unique = (prefix: string) => `${prefix}-${process.pid}-${(counter += 1)}`
@@ -242,6 +271,38 @@ describe.each(drivers)('$name store', ({ open }) => {
     const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : 1)
     expect([...read.entries].sort(byId)).toEqual([...entries].sort(byId))
     expect(JSON.stringify(read)).not.toContain('token')
+  })
+
+  it('publishes content once per version, and gives it to every sandbox', async () => {
+    const id = await sandbox()
+    const before = (await store.peek(id, NOW))!
+    expect(before.contentVersion).toBe(0)
+    expect(await store.readContent()).toBeNull()
+    expect((await store.read(id, NOW))?.content).toBeNull()
+    expect(await store.saveContent({ text: 'never' }, 3, NOW)).toBeNull()
+
+    const save = (text: string, expected: number) => store.saveContent({ text }, expected, NOW + expected)
+    const first = await Promise.all(['a', 'b', 'c'].map((text) => save(text, 0)))
+    expect(first.filter(Boolean)).toHaveLength(1)
+    const second = await Promise.all(['نص', 'نص'].map((text) => save(text, 1)))
+    expect(second.filter(Boolean)).toEqual([{ version: 2, doc: { text: 'نص' }, savedAt: NOW + 1 }])
+    expect(await save('late', 1)).toBeNull()
+
+    expect(await store.readContent()).toEqual({ version: 2, doc: { text: 'نص' }, savedAt: NOW + 1 })
+    expect(await store.peek(id, NOW)).toEqual({ ...before, contentVersion: 2 })
+    expect((await store.read(id, NOW))?.content).toEqual(await store.readContent())
+  })
+
+  it('counts open demos and the bookings people made in them', async () => {
+    const before = await store.countDemos(NOW)
+    const id = unique('sandbox')
+    const seeded = { ...entry({ start: NOW, end: NOW + minutes(30) }), id: 'seeded' }
+    await store.createSandbox({ id, createdAt: NOW, expiresAt: NOW + DAY * 2, settings }, [seeded], NOW)
+    await store.insertEntry(id, booking(60, 30), NOW)
+    await store.insertEntry(id, booking(120, 30, { kind: 'block' }), NOW)
+    const after = await store.countDemos(NOW)
+    expect(after.demos).toBeGreaterThanOrEqual(Math.min(before.demos + 1, limits.sandboxes))
+    expect(await store.countDemos(NOW + DAY * 2 - 1)).toEqual({ demos: 1, bookings: 1 })
   })
 
   it('counts hits inside a window and starts again after it', async () => {

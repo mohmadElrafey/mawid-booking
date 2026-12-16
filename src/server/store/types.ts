@@ -1,6 +1,13 @@
 import type { BusinessId, Entry, EntryStatus, Instant, Settings, Waiting, WaitStatus } from '@/domain/types'
 
-export type AllSettings = Record<BusinessId, Settings>
+/** `saved` marks hours the visitor chose. Without it a sandbox follows the published hours. */
+export type StoredSettings = Settings & { saved?: true }
+export type AllSettings = Record<BusinessId, StoredSettings>
+
+/** The published content as it was stored. `doc` is checked by whoever reads it. */
+export type ContentRow = { version: number; doc: unknown; savedAt: Instant }
+
+export type DemoCount = { demos: number; bookings: number }
 
 export type Snapshot = {
   id: string
@@ -11,6 +18,8 @@ export type Snapshot = {
   /** Everything except cancelled entries. */
   entries: Entry[]
   waiting: Waiting[]
+  /** Null until something is published. Read together with the rest, so that both belong to one moment. */
+  content: ContentRow | null
 }
 
 /** The private parts of an entry, never sent to anyone but its owner. */
@@ -49,9 +58,9 @@ export interface Store {
   /** Returns false when the sandbox already exists. Drops expired sandboxes, then the oldest, to stay in the limit. */
   createSandbox(sandbox: NewSandbox, entries: Entry[], now: Instant): Promise<boolean>
   /** The cheap read behind every poll. */
-  peek(id: string, now: Instant): Promise<{ version: number; offerDue: boolean } | null>
+  peek(id: string, now: Instant): Promise<{ version: number; contentVersion: number; offerDue: boolean } | null>
   read(id: string, now: Instant): Promise<Snapshot | null>
-  saveSettings(id: string, business: BusinessId, settings: Settings): Promise<boolean>
+  saveSettings(id: string, business: BusinessId, settings: StoredSettings): Promise<boolean>
 
   insertEntry(id: string, entry: StoredEntry, now: Instant): Promise<InsertResult>
   updateEntry(id: string, entryId: string, change: EntryChange, onlyFrom: EntryStatus[]): Promise<UpdateResult>
@@ -68,4 +77,10 @@ export interface Store {
 
   /** Counts one use of `key` and says whether it is still within the limit for the window. */
   hit(key: string, limit: number, windowMs: number, now: Instant): Promise<boolean>
+
+  readContent(): Promise<ContentRow | null>
+  /** Replaces version `expected`, where 0 means that nothing is stored yet. Null when another save came first. */
+  saveContent(doc: unknown, expected: number, now: Instant): Promise<ContentRow | null>
+  /** Demos that are open now, and the bookings people made in them. */
+  countDemos(now: Instant): Promise<DemoCount>
 }
