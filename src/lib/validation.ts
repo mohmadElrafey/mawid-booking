@@ -1,7 +1,8 @@
 import { z } from 'zod'
 
 // Control characters and bidi overrides can disguise text in a calendar someone else reads.
-const UNSAFE_TEXT = /[\p{Cc}\p{Cf}]/gu
+// Half of a broken emoji (Cs) cannot be stored at all.
+const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Cs}]/gu
 
 export const cleaned = (max: number) =>
   z

@@ -49,7 +49,7 @@ The cost is a dependency on Postgres with `btree_gist`. The buffer is also store
 
 **Polling, not sockets.** Open pages ask for the state every two seconds, stop when the tab is hidden and back off on errors. The ETag holds two versions, the demo's and the published content's, so a poll with no news costs one small query and no body. It fits serverless hosting with no extra service. The cost is up to two seconds of delay between two devices; inside one page the change is immediate.
 
-**Every visitor gets a separate copy.** A demo has an unguessable id, survives a reload and expires after 24 hours; expired copies are deleted when the next one is created. Nobody sees another visitor's edits, at the cost of seeding a week of data per visit.
+**Every visitor gets a separate copy.** A demo has an unguessable id, survives a reload and expires after 24 hours; expired copies are deleted when the next one is created. Nobody sees another visitor's edits, at the cost of seeding a week of data per visit. Another site that loads the page as an image or a frame is refused, so it cannot create demos through its visitors.
 
 **Published content is one document, shared by every demo.** It is a single versioned JSON row, checked against a schema when it is saved and again when it is read. A save names the version it started from, so a second tab cannot overwrite the first one's work without a warning. Demos read the current content instead of a copy, which is what makes an edit reach pages that are already open:
 

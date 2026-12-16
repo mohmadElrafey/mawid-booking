@@ -36,8 +36,18 @@ export function contextOf(snapshot: Snapshot, businessId: BusinessId, now: Insta
   return { business, settings: settingsOf(snapshot.settings[businessId], business), now }
 }
 
-export async function limit(deps: Deps, key: string, count: number): Promise<void> {
+async function limit(deps: Deps, key: string, count: number): Promise<void> {
   if (!(await deps.store.hit(key, count, MINUTE, deps.now()))) throw new AppError('rate_limited')
+}
+
+/**
+ * Where a change to a demo starts. The demo is looked up before anything is counted: a counter
+ * for every made-up id would let anyone fill the database.
+ */
+export async function openForChange(deps: Deps, sandboxId: string, bucket: string, count: number): Promise<Snapshot> {
+  const snapshot = await loadSnapshot(deps, sandboxId)
+  await limit(deps, `${bucket}:${sandboxId}`, count)
+  return snapshot
 }
 
 /** Turns a store answer into the entry, or into the refusal that explains it. */
@@ -81,11 +91,8 @@ function attemptOrder(context: Context, selection: Selection, date: LocalDate | 
 }
 
 export async function bookOnline(deps: Deps, sandboxId: string, input: BookingInput): Promise<Receipt> {
-  const bucket = input.race ? `race:${sandboxId}` : `book:${sandboxId}`
-  const [snapshot] = await Promise.all([
-    loadSnapshot(deps, sandboxId),
-    limit(deps, bucket, input.race ? RACE_SIZE * RACES_PER_MINUTE : 30),
-  ])
+  const count = input.race ? RACE_SIZE * RACES_PER_MINUTE : 30
+  const snapshot = await openForChange(deps, sandboxId, input.race ? 'race' : 'book', count)
   const now = deps.now()
   const context = contextOf(snapshot, input.business, now)
   const { business, settings } = context
@@ -188,9 +195,9 @@ export async function changeBooking(deps: Deps, token: string, input: ManageInpu
 }
 
 export async function joinWaitingList(deps: Deps, sandboxId: string, input: WaitingInput): Promise<WaitingReceipt> {
-  await limit(deps, `book:${sandboxId}`, 30)
+  const snapshot = await openForChange(deps, sandboxId, 'book', 30)
   const now = deps.now()
-  const context = contextOf(await loadSnapshot(deps, sandboxId), input.business, now)
+  const context = contextOf(snapshot, input.business, now)
   if (candidates(context.business, input).length === 0) throw new AppError('unavailable', { reason: 'not_offered' })
   if (!bookableDates(context.business, context.settings, now).includes(input.date)) {
     throw new AppError('unavailable', { reason: 'horizon' })

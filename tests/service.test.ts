@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BUSINESSES } from '@/domain/catalog'
 import { ANY, MINUTE } from '@/domain/types'
 import {
@@ -105,6 +105,24 @@ describe('booking online', () => {
     for (let index = 0; index < 31; index += 1) codes.push((await refusal(book('9:00'))).code)
     expect(codes.at(-2)).toBe('unavailable')
     expect(codes.at(-1)).toBe('rate_limited')
+  })
+})
+
+describe('a demo that does not exist', () => {
+  it('is refused without storing anything, so made-up ids cannot fill the database', async () => {
+    const hit = vi.spyOn(deps.store, 'hit')
+    const block = { kind: 'block' as const, business: 'barber' as const, resourceId: 'sameh', start: at(DATE, '12:00') }
+    const changes = [
+      bookOnline(deps, 'made-up', request('18:30')),
+      bookOnline(deps, 'made-up', request('18:30', { race: true })),
+      startRace(deps, 'made-up'),
+      joinWaitingList(deps, 'made-up', { ...request('18:30'), date: DATE }),
+      addEntry(deps, 'made-up', { ...block, durationMin: 30, note: '', clientKey: 'key-made-up' }),
+      changeEntry(deps, 'made-up', 'entry', { action: 'cancel' }),
+      saveSettings(deps, 'made-up', { business: 'barber', settings: settings.barber }),
+    ]
+    for (const change of changes) expect((await refusal(change)).code).toBe('expired')
+    expect(hit).not.toHaveBeenCalled()
   })
 })
 
@@ -275,6 +293,7 @@ describe('input', () => {
     expect(nameOf('  نور   عادل ')).toBe('نور عادل')
     expect(nameOf('a‮b\u0000c')).toBe('abc')
     expect(nameOf(' ​ ')).toBeUndefined()
+    expect(nameOf('Nour 🙂\ud83d')).toBe('Nour 🙂')
     expect(nameOf('x'.repeat(41))).toBeUndefined()
     expect(nameOf('<b>Nour</b>')).toBe('<b>Nour</b>')
   })

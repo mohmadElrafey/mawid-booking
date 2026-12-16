@@ -26,8 +26,13 @@ const randomId = () => {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
+/** Another site shows this one as a picture or a frame. Nothing would appear, but each view would create a demo. */
+const isEmbeddedElsewhere = ({ headers }: NextRequest) =>
+  headers.get('sec-fetch-site') === 'cross-site' && headers.get('sec-fetch-dest') !== 'document'
+
 /** Sets the content policy for every page, and gives a first-time visitor the id of their own demo. */
 export function proxy(request: NextRequest) {
+  if (isEmbeddedElsewhere(request)) return new NextResponse(null, { status: 403 })
   const policy = contentSecurityPolicy(randomId())
   const isNewVisitor = !/^[\w-]{22}$/.test(request.cookies.get(DEMO_COOKIE)?.value ?? '')
   const demoId = randomId()

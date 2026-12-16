@@ -5,7 +5,7 @@ import { overlaps } from '@/domain/intervals'
 import { priceFor } from '@/domain/pricing'
 import { addDays, localDate } from '@/domain/time'
 import { holdEnd, isActive, MINUTE, type Entry, type Interval } from '@/domain/types'
-import { contextOf, created, limit, loadSnapshot, type Context } from './bookings'
+import { contextOf, created, loadSnapshot, openForChange, type Context } from './bookings'
 import { AppError, type Clash } from './errors'
 import { offerFreedTime } from './offers'
 import type { Deps } from './sandbox'
@@ -37,9 +37,9 @@ async function findClash(deps: Deps, sandboxId: string, wanted: Pick<Entry, 'id'
 }
 
 export async function addEntry(deps: Deps, sandboxId: string, input: OwnerEntryInput): Promise<Entry> {
-  await limit(deps, `owner:${sandboxId}`, CHANGES_PER_MINUTE)
+  const snapshot = await openForChange(deps, sandboxId, 'owner', CHANGES_PER_MINUTE)
   const now = deps.now()
-  const context = contextOf(await loadSnapshot(deps, sandboxId), input.business, now)
+  const context = contextOf(snapshot, input.business, now)
   const { business, settings } = context
   const resource = findResource(business, input.resourceId)
   const service = input.kind === 'booking' ? findService(business, input.serviceId) : undefined
@@ -90,9 +90,8 @@ export async function changeEntry(
   entryId: string,
   input: OwnerChangeInput,
 ): Promise<Entry> {
-  await limit(deps, `owner:${sandboxId}`, CHANGES_PER_MINUTE)
+  const snapshot = await openForChange(deps, sandboxId, 'owner', CHANGES_PER_MINUTE)
   const now = deps.now()
-  const snapshot = await loadSnapshot(deps, sandboxId)
   const entry = snapshot.entries.find(({ id }) => id === entryId)
   if (!entry) throw new AppError('not_found')
   const context = contextOf(snapshot, entry.business, now)
@@ -156,6 +155,6 @@ function movedPrice({ business, settings }: Context, entry: Entry, resourceId: s
 }
 
 export async function saveSettings(deps: Deps, sandboxId: string, { business, settings }: SettingsInput): Promise<void> {
-  await limit(deps, `owner:${sandboxId}`, CHANGES_PER_MINUTE)
+  await openForChange(deps, sandboxId, 'owner', CHANGES_PER_MINUTE)
   if (!(await deps.store.saveSettings(sandboxId, business, { ...settings, saved: true }))) throw new AppError('expired')
 }

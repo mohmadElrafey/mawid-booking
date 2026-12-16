@@ -43,8 +43,7 @@ export async function readBody<Schema extends z.ZodType>(
 ): Promise<z.output<Schema>> {
   if (!request.headers.get('content-type')?.startsWith('application/json')) throw new AppError('invalid')
   if (Number(request.headers.get('content-length') ?? 0) > maxBytes) throw new AppError('invalid')
-  const text = await request.text()
-  if (Buffer.byteLength(text) > maxBytes) throw new AppError('invalid')
+  const text = await readText(request, maxBytes)
   let json: unknown
   try {
     json = JSON.parse(text)
@@ -54,6 +53,19 @@ export async function readBody<Schema extends z.ZodType>(
   const parsed = schema.safeParse(json)
   if (!parsed.success) throw new AppError('invalid')
   return parsed.data
+}
+
+/** Gives up as soon as the body passes the limit. The length a client announces may be missing. */
+async function readText(request: Request, maxBytes: number): Promise<string> {
+  const decoder = new TextDecoder()
+  let text = ''
+  let bytes = 0
+  for await (const part of request.body ?? []) {
+    bytes += part.byteLength
+    if (bytes > maxBytes) throw new AppError('invalid')
+    text += decoder.decode(part, { stream: true })
+  }
+  return text + decoder.decode()
 }
 
 export function assertId(value: string): string {

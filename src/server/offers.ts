@@ -1,8 +1,9 @@
 import { busyFrom, dateOfStart } from '@/domain/availability'
-import { holdEnd, MINUTE, type Entry } from '@/domain/types'
+import { holdEnd, MINUTE, type Entry, type Instant } from '@/domain/types'
 import { nextOffer, OFFER_MINUTES } from '@/domain/waitlist'
 import { catalogOf, settingsOf } from './content'
 import type { Deps } from './sandbox'
+import type { Snapshot } from './store/types'
 
 /** Holds freed time for the first person on the waiting list whose service fits into it. */
 export async function offerFreedTime(deps: Deps, sandboxId: string, freed: Entry): Promise<void> {
@@ -50,17 +51,17 @@ export async function offerFreedTime(deps: Deps, sandboxId: string, freed: Entry
   if (!isTheirs) await store.updateEntry(sandboxId, id, { status: 'cancelled' }, ['offered'])
 }
 
+/** Offers nobody answered in time. */
+export const expiredOffers = ({ entries }: Pick<Snapshot, 'entries'>, now: Instant): Entry[] =>
+  entries.filter((entry) => entry.status === 'offered' && entry.offerExpiresAt !== null && entry.offerExpiresAt <= now)
+
 /** Takes back offers nobody answered and passes the time to the next person. */
-export async function releaseExpiredOffers(deps: Deps, sandboxId: string): Promise<void> {
-  const now = deps.now()
-  const snapshot = await deps.store.read(sandboxId, now)
-  const expired = (snapshot?.entries ?? []).filter(
-    (entry) => entry.status === 'offered' && entry.offerExpiresAt !== null && entry.offerExpiresAt <= now,
-  )
-  for (const entry of expired) {
+export async function releaseExpiredOffers(deps: Deps, snapshot: Snapshot): Promise<void> {
+  const sandboxId = snapshot.id
+  for (const entry of expiredOffers(snapshot, deps.now())) {
     const released = await deps.store.updateEntry(sandboxId, entry.id, { status: 'cancelled' }, ['offered'])
     if (released.kind !== 'updated') continue
-    const waiting = snapshot?.waiting.find((item) => item.entryId === entry.id)
+    const waiting = snapshot.waiting.find((item) => item.entryId === entry.id)
     if (waiting) await deps.store.updateWaiting(sandboxId, waiting.id, { status: 'left', entryId: null }, ['offered'])
     await offerFreedTime(deps, sandboxId, entry)
   }

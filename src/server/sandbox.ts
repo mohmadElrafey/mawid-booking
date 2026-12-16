@@ -4,7 +4,7 @@ import { MINUTE } from '@/domain/types'
 import { SANDBOX_LIFETIME } from '@/lib/limits'
 import { readCatalog } from './content'
 import { AppError } from './errors'
-import { releaseExpiredOffers } from './offers'
+import { expiredOffers, releaseExpiredOffers } from './offers'
 import type { Store } from './store/types'
 import { toView, type SandboxView, type ViewKind } from './views'
 
@@ -40,11 +40,11 @@ export async function ensureSandbox(deps: Deps, id: string, address: string): Pr
 
 export async function readSandbox(deps: Deps, id: string, kind: ViewKind): Promise<SandboxView | null> {
   const now = deps.now()
-  const peek = await deps.store.peek(id, now)
-  if (!peek) return null
-  if (peek.offerDue) await releaseExpiredOffers(deps, id)
   const snapshot = await deps.store.read(id, now)
-  return snapshot && toView(snapshot, kind, now)
+  if (!snapshot || expiredOffers(snapshot, now).length === 0) return snapshot && toView(snapshot, kind, now)
+  await releaseExpiredOffers(deps, snapshot)
+  const settled = await deps.store.read(id, now)
+  return settled && toView(settled, kind, now)
 }
 
 /** Answers a poll: null when neither the sandbox nor the published content changed since the known versions. */
